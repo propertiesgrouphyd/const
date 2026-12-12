@@ -1,0 +1,275 @@
+
+name: Constitution 365 Tamil Generator
+
+on:
+  workflow_dispatch:
+    inputs:
+      day:
+        description: "Day number (1-365). Leave empty for automatic day."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: constitution-365-tamil-generator
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Determine Tamil Constitution 365 Day
+        id: day
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          INPUT_DAY="${{ inputs.day }}"
+
+          if [ -n "$INPUT_DAY" ]; then
+            DAY="$INPUT_DAY"
+          else
+            START_DATE="2026-12-12"
+            TODAY=$(TZ=Asia/Kolkata date +%Y-%m-%d)
+
+            START_TS=$(date -d "$START_DATE" +%s)
+            TODAY_TS=$(date -d "$TODAY" +%s)
+
+            DAY=$(( (TODAY_TS - START_TS) / 86400 + 1 ))
+          fi
+
+          if ! [[ "$DAY" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: Day must be a number."
+            exit 1
+          fi
+
+          if [ "$DAY" -lt 1 ] || [ "$DAY" -gt 365 ]; then
+            echo "ERROR: Invalid Tamil Constitution 365 day: $DAY"
+            exit 1
+          fi
+
+          echo "=========================================="
+          echo "VIDHWAAN CONSTITUTION 365 - TAMIL"
+          echo "=========================================="
+          echo "Generating Day: $DAY"
+          echo "Output folder: tamil/data/"
+
+          if [ -z "$INPUT_DAY" ]; then
+            echo "Mode: Automatic"
+            echo "IST Date: $TODAY"
+            echo "Start Date: $START_DATE"
+          else
+            echo "Mode: Manual"
+          fi
+
+          echo "=========================================="
+
+          echo "day=$DAY" >> "$GITHUB_OUTPUT"
+
+      - name: Generate Tamil Constitution Content
+        env:
+          DAY: ${{ steps.day.outputs.day }}
+          GROQ_API_KEY_1: ${{ secrets.GROQ_API_KEY_1 }}
+          GROQ_MODEL: openai/gpt-oss-120b
+        run: |
+          set -euo pipefail
+
+          if [ -z "${GROQ_API_KEY_1:-}" ]; then
+            echo "ERROR: GROQ_API_KEY_1 secret is missing."
+            exit 1
+          fi
+
+          node tamil/generator.js
+
+      - name: Verify Generated Tamil JSON
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          DAY="${{ steps.day.outputs.day }}"
+          FILE="tamil/data/day-$(printf '%03d' "$DAY").json"
+
+          echo "Verifying: $FILE"
+
+          if [ ! -f "$FILE" ]; then
+            echo "ERROR: Generated file not found: $FILE"
+            exit 1
+          fi
+
+          node - "$FILE" "$DAY" <<'NODE'
+          const fs = require("fs");
+
+          const file = process.argv[2];
+          const expectedDay = Number(process.argv[3]);
+
+          const x = JSON.parse(
+            fs.readFileSync(file, "utf8")
+          );
+
+          function fail(message) {
+            throw new Error(message);
+          }
+
+          if (!x || typeof x !== "object" || Array.isArray(x)) {
+            fail("Generated JSON is not an object");
+          }
+
+          if (Number(x.day) !== expectedDay) {
+            fail("Day mismatch");
+          }
+
+          const requiredStrings = [
+            "title",
+            "stage",
+            "focus",
+            "lesson",
+            "why_it_matters",
+            "common_misunderstanding",
+            "reflection"
+          ];
+
+          for (const field of requiredStrings) {
+            if (
+              typeof x[field] !== "string" ||
+              x[field].trim() === ""
+            ) {
+              fail(`Missing or empty field: ${field}`);
+            }
+          }
+
+          if (x.lesson.trim().length < 500) {
+            fail("Lesson is too short");
+          }
+
+          const paragraphs = x.lesson
+            .trim()
+            .split(/\n\s*\n/)
+            .filter(p => p.trim());
+
+          if (paragraphs.length < 5 || paragraphs.length > 10) {
+            fail("Lesson must contain 5-10 paragraphs");
+          }
+
+          if (
+            !Array.isArray(x.examples) ||
+            x.examples.length < 3 ||
+            x.examples.length > 8
+          ) {
+            fail("Invalid examples");
+          }
+
+          if (
+            !Array.isArray(x.mcqs) ||
+            x.mcqs.length !== 5
+          ) {
+            fail("Exactly 5 MCQs are required");
+          }
+
+          x.mcqs.forEach((m, i) => {
+            if (
+              !m ||
+              typeof m.question !== "string" ||
+              !Array.isArray(m.options) ||
+              m.options.length !== 4 ||
+              typeof m.answer !== "string" ||
+              typeof m.explanation !== "string"
+            ) {
+              fail(`Invalid MCQ ${i + 1}`);
+            }
+
+            if (new Set(m.options).size !== 4) {
+              fail(`MCQ ${i + 1} has duplicate options`);
+            }
+
+            if (!m.options.includes(m.answer)) {
+              fail(`MCQ ${i + 1} answer mismatch`);
+            }
+          });
+
+          if (
+            !x.constitutional_reference ||
+            typeof x.constitutional_reference !== "object"
+          ) {
+            fail("Missing constitutional_reference");
+          }
+
+          for (const field of ["articles", "parts", "references"]) {
+            if (!Array.isArray(x.constitutional_reference[field])) {
+              fail(`Invalid constitutional_reference.${field}`);
+            }
+          }
+
+          if (
+            !x.source_metadata ||
+            !Array.isArray(x.source_metadata.source_layers)
+          ) {
+            fail("Missing source_metadata");
+          }
+
+          const educationalFields = [
+            x.title,
+            x.stage,
+            x.focus,
+            x.lesson,
+            x.why_it_matters,
+            x.common_misunderstanding,
+            x.reflection,
+            ...x.examples,
+            ...x.mcqs.flatMap(m => [
+              m.question,
+              ...m.options,
+              m.answer,
+              m.explanation
+            ])
+          ];
+
+          for (const value of educationalFields) {
+            if (/[A-Za-z]/.test(value)) {
+              fail("English alphabet characters found in Tamil content");
+            }
+
+            if (!/[\u0B80-\u0BFF]/.test(value)) {
+              fail("Tamil script missing from an educational field");
+            }
+          }
+
+          console.log("Tamil JSON verification passed:", file);
+          console.log("Day:", x.day);
+          console.log("Examples:", x.examples.length);
+          console.log("MCQs:", x.mcqs.length);
+          console.log("Source layers:", x.source_metadata.source_layers.join(", "));
+          NODE
+
+      - name: Commit Tamil Daily JSON
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          DAY="${{ steps.day.outputs.day }}"
+          FILE="tamil/data/day-$(printf '%03d' "$DAY").json"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -- "$FILE"
+
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          git commit \
+            -m "Generate Tamil Constitution 365 Day $DAY"
+
+          git push
