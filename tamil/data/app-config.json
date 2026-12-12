@@ -1,0 +1,23 @@
+{
+  "appName": "Vidhwaan State",
+  "tagline": "365-Day Constitution Journey",
+  "language": "ta",
+  "defaultLanguage": "ta",
+  "supportedLanguages": [
+    "te"
+  ],
+  "totalDays": 365,
+  "programStartDateIST": "2026-12-12",
+  "dailyGenerationHourIST": 1,
+  "dailyActivationHourIST": 6,
+  "contentDirectory": "data",
+  "liveContent": true,
+  "cacheContent": false,
+  "version": "1.0.0",
+  "releaseStartDate": "2026-12-12",
+  "timezone": "Asia/Kolkata",
+  "generationTime": "01:00",
+  "releaseTime": "06:00",
+  "courseStartDate": "2026-12-12",
+  "publishTime": "06:00"
+}
