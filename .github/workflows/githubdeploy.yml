@@ -231,9 +231,9 @@ jobs:
             }
 
             for (const file of files) {
-              const sourcePath = `${app.source}/${file}`;
-
-              const plaintext = fs.readFileSync(sourcePath);
+              const plaintext = fs.readFileSync(
+                `${app.source}/${file}`
+              );
 
               const compressed = zlib.gzipSync(
                 plaintext,
@@ -651,44 +651,73 @@ jobs:
         run: |
           set -euo pipefail
 
-          if find dist \
-            -type f \
-            -name 'day-*.json' \
-            | grep -q .
-          then
-            echo "ERROR: Plaintext lesson JSON found in dist."
+          TELUGU_SOURCE_COUNT=$(
+            find data \
+              -maxdepth 1 \
+              -type f \
+              -name 'day-*.json' \
+              | wc -l
+          )
+
+          TELUGU_DAT_COUNT=$(
+            find dist/data \
+              -maxdepth 1 \
+              -type f \
+              -name 'day-*.dat' \
+              | wc -l
+          )
+
+          TAMIL_SOURCE_COUNT=$(
+            find tamil/data \
+              -maxdepth 1 \
+              -type f \
+              -name 'day-*.json' \
+              | wc -l
+          )
+
+          TAMIL_DAT_COUNT=$(
+            find dist/tamil/data \
+              -maxdepth 1 \
+              -type f \
+              -name 'day-*.dat' \
+              | wc -l
+          )
+
+          if [ "$TELUGU_SOURCE_COUNT" -eq 0 ] || \
+             [ "$TELUGU_SOURCE_COUNT" -ne "$TELUGU_DAT_COUNT" ]; then
+            echo "ERROR: Telugu lesson count mismatch."
             exit 1
           fi
 
-          if grep -Fq "__STATE_DATA_KEY__" dist/app.js; then
-            echo "ERROR: Telugu key placeholder remains."
+          if [ "$TAMIL_SOURCE_COUNT" -eq 0 ] || \
+             [ "$TAMIL_SOURCE_COUNT" -ne "$TAMIL_DAT_COUNT" ]; then
+            echo "ERROR: Tamil lesson count mismatch."
             exit 1
           fi
 
-          if grep -Fq "__STATE_DATA_KEY__" dist/tamil/app.js; then
-            echo "ERROR: Tamil key placeholder remains."
+          if find dist -type f -name 'day-*.json' | grep -q .; then
+            echo "ERROR: Plaintext lesson JSON found."
             exit 1
           fi
 
-          if ! grep -Fq "./app.js?v=${VERSION}" dist/index.html; then
-            echo "ERROR: Telugu app cache version missing."
-            exit 1
-          fi
+          for file in dist/app.js dist/tamil/app.js; do
+            if grep -Fq "__STATE_DATA_KEY__" "$file"; then
+              echo "ERROR: Key placeholder remains in $file."
+              exit 1
+            fi
+          done
 
-          if ! grep -Fq "./app.js?v=${VERSION}" dist/tamil/index.html; then
-            echo "ERROR: Tamil app cache version missing."
-            exit 1
-          fi
+          for directory in dist dist/tamil; do
+            if ! grep -Fq "./app.js?v=${VERSION}" "$directory/index.html"; then
+              echo "ERROR: App cache version missing in $directory."
+              exit 1
+            fi
 
-          if ! grep -Fq "./main.css?v=${VERSION}" dist/index.html; then
-            echo "ERROR: Telugu CSS cache version missing."
-            exit 1
-          fi
-
-          if ! grep -Fq "./main.css?v=${VERSION}" dist/tamil/index.html; then
-            echo "ERROR: Tamil CSS cache version missing."
-            exit 1
-          fi
+            if ! grep -Fq "./main.css?v=${VERSION}" "$directory/index.html"; then
+              echo "ERROR: CSS cache version missing in $directory."
+              exit 1
+            fi
+          done
 
           node <<'NODE'
           const fs = require("fs");
