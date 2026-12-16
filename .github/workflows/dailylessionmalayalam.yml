@@ -51,7 +51,7 @@ jobs:
           if [ -n "${{ inputs.day }}" ]; then
             DAY="${{ inputs.day }}"
           else
-            START_DATE="2026-10-06"
+            START_DATE="2026-12-16"
             TODAY=$(TZ=Asia/Kolkata date +%Y-%m-%d)
 
             START_TS=$(date -d "$START_DATE" +%s)
