@@ -53,66 +53,56 @@ jobs:
             echo "No root npm dependencies to install."
           fi
 
-      - name: Validate Telugu Tamil And Kannada Source Files
+      - name: Validate All Four Language Apps
         run: |
           set -euo pipefail
 
           echo "===== VALIDATING TELUGU APP ====="
-
           node --check app.js
           node --check sw.js
 
-          test -f index.html
-          test -f main.css
-          test -f app.js
-          test -f sw.js
-          test -f manifest.json
-          test -f CNAME
-
-          test -f data/app-config.json
-          test -f data/syllabus.json
-          test -f data/constitutional-sources.json
-
           echo "===== VALIDATING TAMIL APP ====="
-
           node --check tamil/app.js
           node --check tamil/sw.js
-          node --check tamil/generator.js
-
-          test -f tamil/index.html
-          test -f tamil/main.css
-          test -f tamil/app.js
-          test -f tamil/sw.js
-          test -f tamil/manifest.json
-
-          test -f tamil/data/app-config.json
-          test -f tamil/data/syllabus.json
-          test -f tamil/data/constitutional-sources.json
 
           echo "===== VALIDATING KANNADA APP ====="
-
           node --check kannada/app.js
           node --check kannada/sw.js
-          node --check kannada/generator.js
 
-          test -f kannada/index.html
-          test -f kannada/main.css
-          test -f kannada/app.js
-          test -f kannada/sw.js
-          test -f kannada/manifest.json
+          echo "===== VALIDATING MALAYALAM APP ====="
+          node --check malayalam/app.js
+          node --check malayalam/sw.js
+          node --check malayalam/generator.js
 
-          test -f kannada/data/app-config.json
-          test -f kannada/data/syllabus.json
-          test -f kannada/data/constitutional-sources.json
+          for directory in . tamil kannada malayalam; do
+            echo "Checking app directory: ${directory:-root}"
+
+            test -f "$directory/index.html"
+            test -f "$directory/main.css"
+            test -f "$directory/app.js"
+            test -f "$directory/sw.js"
+            test -f "$directory/manifest.json"
+
+            test -f "$directory/data/app-config.json"
+            test -f "$directory/data/syllabus.json"
+            test -f "$directory/data/constitutional-sources.json"
+
+            if ! find "$directory/data" -maxdepth 1 -type f -name 'day-*.json' | grep -q .; then
+              echo "ERROR: No day-XXX.json lesson files found in $directory/data"
+              exit 1
+            fi
+          done
+
+          echo "===== VALIDATING ROOT DOMAIN ====="
+          test -f CNAME
 
           echo "===== VALIDATING SHARED ICONS ====="
-
           test -f icons/icon-192.png
           test -f icons/icon-512.png
           test -f icons/favicon.ico
           test -f icons/logo.png
 
-          echo "SOURCE VALIDATION: PASSED"
+          echo "ALL SOURCE VALIDATION: PASSED"
 
       - name: Prepare Production Directories
         run: |
@@ -124,6 +114,7 @@ jobs:
           mkdir -p dist/icons
           mkdir -p dist/tamil/data
           mkdir -p dist/kannada/data
+          mkdir -p dist/malayalam/data
 
           cp CNAME dist/CNAME
 
@@ -134,59 +125,32 @@ jobs:
 
           echo "Production directories created."
 
-      - name: Copy Telugu Runtime Files
+      - name: Copy All Four Language Apps
         run: |
           set -euo pipefail
 
-          cp index.html dist/index.html
-          cp main.css dist/main.css
-          cp app.js dist/app.js
-          cp sw.js dist/sw.js
-          cp manifest.json dist/manifest.json
+          for app in "" tamil kannada malayalam; do
+            source_dir="${app:-.}"
+            output_dir="dist${app:+/$app}"
 
-          find data \
-            -maxdepth 1 \
-            -type f \
-            ! -name 'day-*.json' \
-            -exec cp {} dist/data/ \;
+            echo "Copying ${app:-Telugu} app..."
 
-          echo "Telugu runtime files copied."
+            cp "$source_dir/index.html" "$output_dir/index.html"
+            cp "$source_dir/main.css" "$output_dir/main.css"
+            cp "$source_dir/app.js" "$output_dir/app.js"
+            cp "$source_dir/sw.js" "$output_dir/sw.js"
+            cp "$source_dir/manifest.json" "$output_dir/manifest.json"
 
-      - name: Copy Tamil Runtime Files
-        run: |
-          set -euo pipefail
+            find "$source_dir/data" \
+              -maxdepth 1 \
+              -type f \
+              ! -name 'day-*.json' \
+              -exec cp {} "$output_dir/data/" \;
 
-          cp tamil/index.html dist/tamil/index.html
-          cp tamil/main.css dist/tamil/main.css
-          cp tamil/app.js dist/tamil/app.js
-          cp tamil/sw.js dist/tamil/sw.js
-          cp tamil/manifest.json dist/tamil/manifest.json
+            echo "${app:-Telugu}: Runtime files copied."
+          done
 
-          find tamil/data \
-            -maxdepth 1 \
-            -type f \
-            ! -name 'day-*.json' \
-            -exec cp {} dist/tamil/data/ \;
-
-          echo "Tamil runtime files copied."
-
-      - name: Copy Kannada Runtime Files
-        run: |
-          set -euo pipefail
-
-          cp kannada/index.html dist/kannada/index.html
-          cp kannada/main.css dist/kannada/main.css
-          cp kannada/app.js dist/kannada/app.js
-          cp kannada/sw.js dist/kannada/sw.js
-          cp kannada/manifest.json dist/kannada/manifest.json
-
-          find kannada/data \
-            -maxdepth 1 \
-            -type f \
-            ! -name 'day-*.json' \
-            -exec cp {} dist/kannada/data/ \;
-
-          echo "Kannada runtime files copied."
+          echo "ALL FOUR APPS COPIED."
 
       - name: Validate Shared Encryption Secret
         env:
@@ -217,7 +181,7 @@ jobs:
           console.log("Shared AES-256 key validation: PASSED.");
           NODE
 
-      - name: Encrypt Telugu Tamil And Kannada Lesson Data
+      - name: Encrypt All Four Language Lesson Data
         env:
           STATE_DATA_KEY: ${{ secrets.STATE_DATA_KEY }}
         run: |
@@ -252,6 +216,11 @@ jobs:
               name: "Kannada",
               source: "kannada/data",
               output: "dist/kannada/data"
+            },
+            {
+              name: "Malayalam",
+              source: "malayalam/data",
+              output: "dist/malayalam/data"
             }
           ];
 
@@ -319,7 +288,7 @@ jobs:
 
           NODE
 
-          echo "TELUGU, TAMIL AND KANNADA ENCRYPTION: PASSED"
+          echo "ALL FOUR LANGUAGE ENCRYPTION: PASSED"
 
       - name: Remove Plaintext Lesson Files
         run: |
@@ -332,7 +301,7 @@ jobs:
 
           echo "Plaintext lesson files removed from production."
 
-      - name: Inject Shared Decryption Key Into All Three Apps
+      - name: Inject Shared Decryption Key Into All Four Apps
         env:
           STATE_DATA_KEY: ${{ secrets.STATE_DATA_KEY }}
         run: |
@@ -346,12 +315,12 @@ jobs:
           const apps = [
             "dist/app.js",
             "dist/tamil/app.js",
-            "dist/kannada/app.js"
+            "dist/kannada/app.js",
+            "dist/malayalam/app.js"
           ];
 
           for (const file of apps) {
             const placeholder = "__STATE_DATA_KEY__";
-
             const source = fs.readFileSync(file, "utf8");
 
             const occurrences =
@@ -381,31 +350,32 @@ jobs:
 
           NODE
 
-          node --check dist/app.js
-          node --check dist/tamil/app.js
-          node --check dist/kannada/app.js
+          for file in \
+            dist/app.js \
+            dist/tamil/app.js \
+            dist/kannada/app.js \
+            dist/malayalam/app.js
+          do
+            node --check "$file"
+          done
 
-          echo "ALL THREE DECRYPTION KEYS INJECTED SUCCESSFULLY"
+          echo "ALL FOUR DECRYPTION KEYS INJECTED SUCCESSFULLY"
 
-      - name: Minify Telugu Tamil And Kannada CSS
+      - name: Minify All Four CSS Files
         run: |
           set -euo pipefail
 
           for file in \
             dist/main.css \
             dist/tamil/main.css \
-            dist/kannada/main.css
+            dist/kannada/main.css \
+            dist/malayalam/main.css
           do
-            cleancss \
-              -O2 \
-              "$file" \
-              -o "$file"
+            cleancss -O2 "$file" -o "$file"
 
             node - "$file" <<'NODE'
           const fs = require("fs");
-
           const file = process.argv[2];
-
           const source = fs.readFileSync(file, "utf8");
 
           fs.writeFileSync(
@@ -418,14 +388,15 @@ jobs:
           NODE
           done
 
-      - name: Minify Telugu Tamil And Kannada JavaScript
+      - name: Minify All Four JavaScript Files
         run: |
           set -euo pipefail
 
           for file in \
             dist/app.js \
             dist/tamil/app.js \
-            dist/kannada/app.js
+            dist/kannada/app.js \
+            dist/malayalam/app.js
           do
             terser \
               "$file" \
@@ -436,14 +407,15 @@ jobs:
             echo "JavaScript minified: $file"
           done
 
-      - name: Obfuscate Telugu Tamil And Kannada JavaScript
+      - name: Obfuscate All Four JavaScript Files
         run: |
           set -euo pipefail
 
           for file in \
             dist/app.js \
             dist/tamil/app.js \
-            dist/kannada/app.js
+            dist/kannada/app.js \
+            dist/malayalam/app.js
           do
             javascript-obfuscator \
               "$file" \
@@ -463,14 +435,15 @@ jobs:
             echo "JavaScript obfuscated: $file"
           done
 
-      - name: Minify All Three Service Workers
+      - name: Minify All Four Service Workers
         run: |
           set -euo pipefail
 
           for file in \
             dist/sw.js \
             dist/tamil/sw.js \
-            dist/kannada/sw.js
+            dist/kannada/sw.js \
+            dist/malayalam/sw.js
           do
             terser \
               "$file" \
@@ -532,11 +505,15 @@ jobs:
 
           echo "Asset version: $VERSION"
 
-      - name: Apply Cache Busting To All Three Apps
+      - name: Apply Cache Busting To All Four Apps
         run: |
           set -euo pipefail
 
-          for directory in dist dist/tamil dist/kannada
+          for directory in \
+            dist \
+            dist/tamil \
+            dist/kannada \
+            dist/malayalam
           do
             sed -i \
               "s|src=\"./app.js\"|src=\"./app.js?v=$VERSION\"|g" \
@@ -551,16 +528,17 @@ jobs:
               "$directory/index.html"
           done
 
-          echo "Cache busting applied to all three apps."
+          echo "Cache busting applied to all four apps."
 
-      - name: Minify All Three HTML Files
+      - name: Minify All Four HTML Files
         run: |
           set -euo pipefail
 
           for file in \
             dist/index.html \
             dist/tamil/index.html \
-            dist/kannada/index.html
+            dist/kannada/index.html \
+            dist/malayalam/index.html
           do
             html-minifier-terser \
               --collapse-whitespace \
@@ -576,9 +554,7 @@ jobs:
 
             node - "$file" <<'NODE'
           const fs = require("fs");
-
           const file = process.argv[2];
-
           const source = fs.readFileSync(file, "utf8");
 
           fs.writeFileSync(
@@ -591,53 +567,40 @@ jobs:
           NODE
           done
 
-      - name: Verify Production Files
+      - name: Verify All Four Production Apps
         run: |
           set -euo pipefail
 
-          echo "===== CHECKING TELUGU APP ====="
+          for directory in \
+            dist \
+            dist/tamil \
+            dist/kannada \
+            dist/malayalam
+          do
+            echo "===== VERIFYING $directory ====="
 
-          test -f dist/index.html
-          test -f dist/app.js
-          test -f dist/main.css
-          test -f dist/sw.js
-          test -f dist/manifest.json
+            test -f "$directory/index.html"
+            test -f "$directory/main.css"
+            test -f "$directory/app.js"
+            test -f "$directory/sw.js"
+            test -f "$directory/manifest.json"
 
-          test -f dist/data/app-config.json
-          test -f dist/data/syllabus.json
-          test -f dist/data/constitutional-sources.json
+            test -f "$directory/data/app-config.json"
+            test -f "$directory/data/syllabus.json"
+            test -f "$directory/data/constitutional-sources.json"
 
-          echo "===== CHECKING TAMIL APP ====="
+            if ! find "$directory/data" -maxdepth 1 -type f -name 'day-*.dat' | grep -q .; then
+              echo "ERROR: Encrypted lesson files missing in $directory."
+              exit 1
+            fi
+          done
 
-          test -f dist/tamil/index.html
-          test -f dist/tamil/app.js
-          test -f dist/tamil/main.css
-          test -f dist/tamil/sw.js
-          test -f dist/tamil/manifest.json
-
-          test -f dist/tamil/data/app-config.json
-          test -f dist/tamil/data/syllabus.json
-          test -f dist/tamil/data/constitutional-sources.json
-
-          echo "===== CHECKING KANNADA APP ====="
-
-          test -f dist/kannada/index.html
-          test -f dist/kannada/app.js
-          test -f dist/kannada/main.css
-          test -f dist/kannada/sw.js
-          test -f dist/kannada/manifest.json
-
-          test -f dist/kannada/data/app-config.json
-          test -f dist/kannada/data/syllabus.json
-          test -f dist/kannada/data/constitutional-sources.json
-
-          echo "===== CHECKING SHARED ICONS ====="
+          echo "===== VERIFYING SHARED ICONS ====="
 
           test -f dist/icons/icon-192.png
           test -f dist/icons/icon-512.png
           test -f dist/icons/favicon.ico
           test -f dist/icons/logo.png
-
           test -f dist/CNAME
 
           echo "PRODUCTION FILE CHECK: PASSED"
@@ -646,92 +609,53 @@ jobs:
         run: |
           set -euo pipefail
 
-          TELUGU_SOURCE_COUNT=$(
-            find data \
-              -maxdepth 1 \
-              -type f \
-              -name 'day-*.json' \
-              | wc -l
-          )
+          node <<'NODE'
+          const fs = require("fs");
 
-          TELUGU_DAT_COUNT=$(
-            find dist/data \
-              -maxdepth 1 \
-              -type f \
-              -name 'day-*.dat' \
-              | wc -l
-          )
+          const apps = [
+            {
+              name: "Telugu",
+              source: "data",
+              output: "dist/data"
+            },
+            {
+              name: "Tamil",
+              source: "tamil/data",
+              output: "dist/tamil/data"
+            },
+            {
+              name: "Kannada",
+              source: "kannada/data",
+              output: "dist/kannada/data"
+            },
+            {
+              name: "Malayalam",
+              source: "malayalam/data",
+              output: "dist/malayalam/data"
+            }
+          ];
 
-          TAMIL_SOURCE_COUNT=$(
-            find tamil/data \
-              -maxdepth 1 \
-              -type f \
-              -name 'day-*.json' \
-              | wc -l
-          )
+          for (const app of apps) {
+            const sourceCount = fs.readdirSync(app.source)
+              .filter(file => /^day-\d{3}\.json$/.test(file))
+              .length;
 
-          TAMIL_DAT_COUNT=$(
-            find dist/tamil/data \
-              -maxdepth 1 \
-              -type f \
-              -name 'day-*.dat' \
-              | wc -l
-          )
+            const encryptedCount = fs.readdirSync(app.output)
+              .filter(file => /^day-\d{3}\.dat$/.test(file))
+              .length;
 
-          KANNADA_SOURCE_COUNT=$(
-            find kannada/data \
-              -maxdepth 1 \
-              -type f \
-              -name 'day-*.json' \
-              | wc -l
-          )
+            console.log(
+              `${app.name}: Source=${sourceCount}, Encrypted=${encryptedCount}`
+            );
 
-          KANNADA_DAT_COUNT=$(
-            find dist/kannada/data \
-              -maxdepth 1 \
-              -type f \
-              -name 'day-*.dat' \
-              | wc -l
-          )
+            if (sourceCount === 0 || sourceCount !== encryptedCount) {
+              throw new Error(
+                `${app.name}: Lesson encryption count mismatch.`
+              );
+            }
+          }
 
-          echo "TELUGU SOURCE LESSONS : $TELUGU_SOURCE_COUNT"
-          echo "TELUGU ENCRYPTED      : $TELUGU_DAT_COUNT"
-
-          echo "TAMIL SOURCE LESSONS  : $TAMIL_SOURCE_COUNT"
-          echo "TAMIL ENCRYPTED       : $TAMIL_DAT_COUNT"
-
-          echo "KANNADA SOURCE LESSONS: $KANNADA_SOURCE_COUNT"
-          echo "KANNADA ENCRYPTED     : $KANNADA_DAT_COUNT"
-
-          if [ "$TELUGU_SOURCE_COUNT" -eq 0 ]; then
-            echo "ERROR: No Telugu lessons found."
-            exit 1
-          fi
-
-          if [ "$TAMIL_SOURCE_COUNT" -eq 0 ]; then
-            echo "ERROR: No Tamil lessons found."
-            exit 1
-          fi
-
-          if [ "$KANNADA_SOURCE_COUNT" -eq 0 ]; then
-            echo "ERROR: No Kannada lessons found."
-            exit 1
-          fi
-
-          if [ "$TELUGU_SOURCE_COUNT" -ne "$TELUGU_DAT_COUNT" ]; then
-            echo "ERROR: Telugu encrypted lesson count mismatch."
-            exit 1
-          fi
-
-          if [ "$TAMIL_SOURCE_COUNT" -ne "$TAMIL_DAT_COUNT" ]; then
-            echo "ERROR: Tamil encrypted lesson count mismatch."
-            exit 1
-          fi
-
-          if [ "$KANNADA_SOURCE_COUNT" -ne "$KANNADA_DAT_COUNT" ]; then
-            echo "ERROR: Kannada encrypted lesson count mismatch."
-            exit 1
-          fi
+          NODE
 
           echo "LESSON ENCRYPTION VERIFICATION: PASSED"
 
@@ -739,85 +663,29 @@ jobs:
         run: |
           set -euo pipefail
 
-          TELUGU_SOURCE_COUNT=$(
-            find data \
-              -maxdepth 1 \
-              -type f \
-              -name 'day-*.json' \
-              | wc -l
-          )
-
-          TELUGU_DAT_COUNT=$(
-            find dist/data \
-              -maxdepth 1 \
-              -type f \
-              -name 'day-*.dat' \
-              | wc -l
-          )
-
-          TAMIL_SOURCE_COUNT=$(
-            find tamil/data \
-              -maxdepth 1 \
-              -type f \
-              -name 'day-*.json' \
-              | wc -l
-          )
-
-          TAMIL_DAT_COUNT=$(
-            find dist/tamil/data \
-              -maxdepth 1 \
-              -type f \
-              -name 'day-*.dat' \
-              | wc -l
-          )
-
-          KANNADA_SOURCE_COUNT=$(
-            find kannada/data \
-              -maxdepth 1 \
-              -type f \
-              -name 'day-*.json' \
-              | wc -l
-          )
-
-          KANNADA_DAT_COUNT=$(
-            find dist/kannada/data \
-              -maxdepth 1 \
-              -type f \
-              -name 'day-*.dat' \
-              | wc -l
-          )
-
-          if [ "$TELUGU_SOURCE_COUNT" -eq 0 ] || \
-             [ "$TELUGU_SOURCE_COUNT" -ne "$TELUGU_DAT_COUNT" ]; then
-            echo "ERROR: Telugu lesson count mismatch."
-            exit 1
-          fi
-
-          if [ "$TAMIL_SOURCE_COUNT" -eq 0 ] || \
-             [ "$TAMIL_SOURCE_COUNT" -ne "$TAMIL_DAT_COUNT" ]; then
-            echo "ERROR: Tamil lesson count mismatch."
-            exit 1
-          fi
-
-          if [ "$KANNADA_SOURCE_COUNT" -eq 0 ] || \
-             [ "$KANNADA_SOURCE_COUNT" -ne "$KANNADA_DAT_COUNT" ]; then
-            echo "ERROR: Kannada lesson count mismatch."
-            exit 1
-          fi
-
           if find dist -type f -name 'day-*.json' | grep -q .; then
             echo "ERROR: Plaintext lesson JSON found."
             exit 1
           fi
 
-          for file in dist/app.js dist/tamil/app.js dist/kannada/app.js; do
+          for file in \
+            dist/app.js \
+            dist/tamil/app.js \
+            dist/kannada/app.js \
+            dist/malayalam/app.js
+          do
             if grep -Fq "__STATE_DATA_KEY__" "$file"; then
               echo "ERROR: Key placeholder remains in $file."
               exit 1
             fi
           done
 
-          for directory in dist dist/tamil dist/kannada; do
+          for directory in \
+            dist \
+            dist/tamil \
+            dist/kannada \
+            dist/malayalam
+          do
             if ! grep -Fq "./app.js?v=${VERSION}" "$directory/index.html"; then
               echo "ERROR: App cache version missing in $directory."
               exit 1
@@ -825,6 +693,11 @@ jobs:
 
             if ! grep -Fq "./main.css?v=${VERSION}" "$directory/index.html"; then
               echo "ERROR: CSS cache version missing in $directory."
+              exit 1
+            fi
+
+            if ! grep -Fq "./manifest.json?v=${VERSION}" "$directory/index.html"; then
+              echo "ERROR: Manifest cache version missing in $directory."
               exit 1
             fi
           done
@@ -838,7 +711,9 @@ jobs:
             "dist/tamil/index.html",
             "dist/tamil/main.css",
             "dist/kannada/index.html",
-            "dist/kannada/main.css"
+            "dist/kannada/main.css",
+            "dist/malayalam/index.html",
+            "dist/malayalam/main.css"
           ];
 
           for (const file of files) {
@@ -857,14 +732,14 @@ jobs:
           NODE
 
           echo "============================================================"
-          echo " VIDHWAAN STATE — PRODUCTION BUILD PASSED"
+          echo " VIDHWAAN STATE — FOUR LANGUAGE PRODUCTION BUILD PASSED"
           echo "============================================================"
-          echo "Telugu lessons : $TELUGU_SOURCE_COUNT"
-          echo "Tamil lessons  : $TAMIL_SOURCE_COUNT"
-          echo "Kannada lessons: $KANNADA_SOURCE_COUNT"
-          echo "Encryption     : AES-256-GCM"
-          echo "Secret         : STATE_DATA_KEY"
-          echo "Plain lessons  : 0"
+          echo "Telugu     : Verified"
+          echo "Tamil      : Verified"
+          echo "Kannada    : Verified"
+          echo "Malayalam  : Verified"
+          echo "Encryption : AES-256-GCM"
+          echo "Plain data : 0 lesson JSON files"
           echo "============================================================"
 
       - name: Configure GitHub Pages
@@ -884,7 +759,8 @@ jobs:
           echo "============================================================"
           echo " VIDHWAAN STATE — DEPLOYMENT SUCCESS"
           echo "============================================================"
-          echo "Telugu  : https://state.vidhwaan.com/"
-          echo "Tamil   : https://state.vidhwaan.com/tamil/"
-          echo "Kannada : https://state.vidhwaan.com/kannada/"
+          echo "Telugu     : https://state.vidhwaan.com/"
+          echo "Tamil      : https://state.vidhwaan.com/tamil/"
+          echo "Kannada    : https://state.vidhwaan.com/kannada/"
+          echo "Malayalam  : https://state.vidhwaan.com/malayalam/"
           echo "============================================================"
