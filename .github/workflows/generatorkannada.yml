@@ -40,7 +40,7 @@ jobs:
           if [ -n "$INPUT_DAY" ]; then
             DAY="$INPUT_DAY"
           else
-            START_DATE="2026-15-15"
+            START_DATE="2026-12-15"
             TODAY=$(TZ=Asia/Kolkata date +%Y-%m-%d)
 
             START_TS=$(date -d "$START_DATE" +%s)
