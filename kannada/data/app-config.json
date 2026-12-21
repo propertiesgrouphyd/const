@@ -7,17 +7,17 @@
     "te"
   ],
   "totalDays": 365,
-  "programStartDateIST": "2026-12-15",
+  "programStartDateIST": "2026-12-13",
   "dailyGenerationHourIST": 1,
   "dailyActivationHourIST": 6,
   "contentDirectory": "data",
   "liveContent": true,
   "cacheContent": false,
   "version": "1.0.0",
-  "releaseStartDate": "2026-12-15",
+  "releaseStartDate": "2026-12-13",
   "timezone": "Asia/Kolkata",
   "generationTime": "01:00",
   "releaseTime": "06:00",
-  "courseStartDate": "2026-12-15",
+  "courseStartDate": "2026-12-13",
   "publishTime": "06:00"
 }
