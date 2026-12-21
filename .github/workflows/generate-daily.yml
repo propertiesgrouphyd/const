@@ -1,10 +1,10 @@
-name: Constitution 365 Sequential Generator
+name: Constitution 365 Missing File Generator
 
 on:
   workflow_dispatch:
     inputs:
       day:
-        description: "Optional manual day number (1-365). Leave empty for automatic next day."
+        description: "Optional manual day number (1-365). Leave empty to automatically find the first missing file."
         required: false
         type: string
 
@@ -20,8 +20,17 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+
+      # ============================================================
+      # CHECKOUT REPOSITORY
+      # ============================================================
+
       - name: Checkout
         uses: actions/checkout@v4
+
+      # ============================================================
+      # SETUP NODE.JS
+      # ============================================================
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -29,10 +38,10 @@ jobs:
           node-version: 22
 
       # ============================================================
-      # DETERMINE NEXT DAY FROM EXISTING REPOSITORY FILES
+      # FIND FIRST MISSING CONSTITUTION FILE
       # ============================================================
 
-      - name: Determine Next Day
+      - name: Find First Missing Day
         id: day
         shell: bash
         run: |
@@ -40,30 +49,47 @@ jobs:
 
           mkdir -p data
 
+          DAY=""
+
           if [ -n "${{ inputs.day }}" ]; then
             DAY="${{ inputs.day }}"
             MODE="Manual"
           else
-            HIGHEST_DAY=0
+            MODE="Automatic"
 
-            for FILE in data/day-*.json; do
-              [ -f "$FILE" ] || continue
+            echo "Checking Constitution 365 repository files..."
 
-              NAME=$(basename "$FILE")
-              NUMBER="${NAME#day-}"
-              NUMBER="${NUMBER%.json}"
+            EXISTING_COUNT=0
+            MISSING_COUNT=0
 
-              if [[ "$NUMBER" =~ ^[0-9]{3}$ ]]; then
-                VALUE=$((10#$NUMBER))
+            for CANDIDATE in $(seq 1 365); do
+              FILE="data/day-$(printf '%03d' "$CANDIDATE").json"
 
-                if [ "$VALUE" -gt "$HIGHEST_DAY" ]; then
-                  HIGHEST_DAY="$VALUE"
+              if [ -f "$FILE" ]; then
+                EXISTING_COUNT=$((EXISTING_COUNT + 1))
+              else
+                MISSING_COUNT=$((MISSING_COUNT + 1))
+
+                if [ -z "$DAY" ]; then
+                  DAY="$CANDIDATE"
                 fi
               fi
             done
 
-            DAY=$((HIGHEST_DAY + 1))
-            MODE="Automatic"
+            echo "Existing files: $EXISTING_COUNT"
+            echo "Missing files: $MISSING_COUNT"
+
+            if [ -z "$DAY" ]; then
+              echo "=========================================="
+              echo "ALL 365 FILES ALREADY EXIST"
+              echo "No generation required."
+              echo "=========================================="
+
+              echo "day=" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+
+            echo "First missing day: $DAY"
           fi
 
           if ! [[ "$DAY" =~ ^[0-9]+$ ]]; then
@@ -72,7 +98,7 @@ jobs:
           fi
 
           if [ "$DAY" -lt 1 ] || [ "$DAY" -gt 365 ]; then
-            echo "ERROR: All 365 days may already be generated, or the day is invalid."
+            echo "ERROR: Invalid Constitution day: $DAY"
             exit 1
           fi
 
@@ -87,8 +113,7 @@ jobs:
           echo "CONSTITUTION 365"
           echo "=========================================="
           echo "Mode: $MODE"
-          echo "Highest existing day: $((DAY - 1))"
-          echo "Generating day: $DAY"
+          echo "Generating Day: $DAY"
           echo "Target file: $FILE"
           echo "=========================================="
 
@@ -99,12 +124,14 @@ jobs:
       # ============================================================
 
       - name: Generate Daily Constitution Content
+        if: steps.day.outputs.day != ''
         env:
           DAY: ${{ steps.day.outputs.day }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GROQ_MODEL: openai/gpt-oss-120b
         run: |
           set -euo pipefail
+
           node generator.js
 
       # ============================================================
@@ -112,6 +139,7 @@ jobs:
       # ============================================================
 
       - name: Verify Generated JSON
+        if: steps.day.outputs.day != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -244,10 +272,11 @@ jobs:
           NODE
 
       # ============================================================
-      # COMMIT DAILY JSON
+      # COMMIT GENERATED JSON
       # ============================================================
 
       - name: Commit Daily JSON
+        if: steps.day.outputs.day != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -270,6 +299,7 @@ jobs:
             exit 0
           fi
 
-          git commit -m "Generate Constitution 365 Day $DAY"
+          git commit \
+            -m "Generate Constitution 365 Day $DAY"
 
           git push
